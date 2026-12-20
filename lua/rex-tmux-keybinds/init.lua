@@ -7,11 +7,11 @@ local function goto_tab(ctx, args)
     local window = view.windows and view.windows[args.index]
     if not window then return end
 
-    local _, focus_err = rex.session.focus_window({
+    -- The client owns the visible tab independently of server-side focus.
+    rex.client.queue("session.select", {
         session_id = ctx.session_id,
         window_id = window.window_id,
     })
-    if focus_err then error(focus_err, 0) end
 end
 
 -- Call once per configuration load, from the rexpack spec's init callback.

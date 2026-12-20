@@ -62,9 +62,13 @@ local function tabShortcuts(sessions)
         view = function(target)
             return { windows = sessions[target.session_id] }
         end,
-        focus_window = function(target)
+        -- Server focus can change while the client's selected tab stays put.
+        focus_window = function() return {} end,
+    }
+    rex.client = {
+        queue = function(action, target)
+            lu.assertEquals(action, 'session.select')
             focused[#focused + 1] = target
-            return {}
         end,
     }
     local function press(key, session)
