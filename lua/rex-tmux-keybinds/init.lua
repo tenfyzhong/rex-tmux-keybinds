@@ -1,5 +1,19 @@
 local M = {}
 
+local function goto_tab(ctx, args)
+    if not ctx.session_id then return end
+    local view, err = rex.session.view({ session_id = ctx.session_id })
+    if err then error(err, 0) end
+    local window = view.windows and view.windows[args.index]
+    if not window then return end
+
+    local _, focus_err = rex.session.focus_window({
+        session_id = ctx.session_id,
+        window_id = window.window_id,
+    })
+    if focus_err then error(focus_err, 0) end
+end
+
 -- Call once per configuration load, from the rexpack spec's init callback.
 function M.setup(options)
     if options == nil then
@@ -29,26 +43,17 @@ function M.setup(options)
     rex.bind("prefix/,", "client.tab.rename")
     rex.bind("prefix/shift+7", "client.tab.close") -- &
     rex.bind("prefix/w", "client.sidebar.toggle")
-    rex.bind("prefix/1", "client.tab.goto", { index = 2 })
-    rex.bind("prefix/2", "client.tab.goto", { index = 3 })
-    rex.bind("prefix/3", "client.tab.goto", { index = 4 })
-    rex.bind("prefix/4", "client.tab.goto", { index = 5 })
-    rex.bind("prefix/5", "client.tab.goto", { index = 6 })
-    rex.bind("prefix/6", "client.tab.goto", { index = 7 })
-    rex.bind("prefix/7", "client.tab.goto", { index = 8 })
-    rex.bind("prefix/8", "client.tab.goto", { index = 9 })
-    rex.bind("prefix/9", "client.tab.goto", { index = 10 })
-    rex.bind("prefix/0", "client.tab.goto", { index = 1 })
-    rex.bind("prefix/=>0", "client.tab.goto", { index = 11 })
-    rex.bind("prefix/=>1", "client.tab.goto", { index = 12 })
-    rex.bind("prefix/=>2", "client.tab.goto", { index = 13 })
-    rex.bind("prefix/=>3", "client.tab.goto", { index = 14 })
-    rex.bind("prefix/=>4", "client.tab.goto", { index = 15 })
-    rex.bind("prefix/=>5", "client.tab.goto", { index = 16 })
-    rex.bind("prefix/=>6", "client.tab.goto", { index = 17 })
-    rex.bind("prefix/=>7", "client.tab.goto", { index = 18 })
-    rex.bind("prefix/=>8", "client.tab.goto", { index = 19 })
-    rex.bind("prefix/=>9", "client.tab.goto", { index = 20 })
+    -- Vertical tabs can span sessions, so resolve the position in the active session.
+    rex.action({
+        name = "tmux_goto_tab",
+        title = "Go to Tab in Current Session",
+        args = { index = "integer" },
+        run = goto_tab,
+    })
+    for digit = 0, 9 do
+        rex.bind("prefix/" .. digit, "tmux_goto_tab", { index = digit + 1 })
+        rex.bind("prefix/=>" .. digit, "tmux_goto_tab", { index = digit + 11 })
+    end
     rex.bind("prefix/alt+h", "client.tab.move.backward")
     rex.bind("prefix/alt+l", "client.tab.move.forward")
 
