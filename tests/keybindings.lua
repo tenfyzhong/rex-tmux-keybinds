@@ -4,6 +4,10 @@ local lu = require('luaunit')
 local function capture(run)
     local result = { modes = {}, bindings = {} }
     _G.rex = {
+        action = function(spec)
+            result.actions = result.actions or {}
+            result.actions[spec.name] = spec
+        end,
         mode = function(name, options) result.modes[name] = options end,
         bind = function(key, action, args)
             result.bindings[key] = { action = action, args = args }
@@ -41,8 +45,70 @@ function TestBindings:testOriginalParity()
         expected.bindings[mode .. '/['] = { action = 'pane.copy_mode.enter' }
     end
     expected.bindings['copy/space'] = { action = 'pane.copy_mode.select', args = { mode = 'char' } }
+    for _, binding in pairs(expected.bindings) do
+        if binding.action == 'client.tab.goto' then
+            binding.action = 'tmux_goto_tab'
+        end
+    end
     local actual = capture(function() require('rex-tmux-keybinds').setup() end)
-    lu.assertEquals(actual, expected)
+    lu.assertEquals(actual.modes, expected.modes)
+    lu.assertEquals(actual.bindings, expected.bindings)
+end
+
+local function tabShortcuts(sessions)
+    local actual = capture(function() require('rex-tmux-keybinds').setup() end)
+    local focused = {}
+    rex.session = {
+        view = function(target)
+            return { windows = sessions[target.session_id] }
+        end,
+        -- Server focus can change while the client's selected tab stays put.
+        focus_window = function() return {} end,
+    }
+    rex.client = {
+        queue = function(action, target)
+            lu.assertEquals(action, 'session.select')
+            focused[#focused + 1] = target
+        end,
+    }
+    local function press(key, session)
+        local binding = actual.bindings[key]
+        lu.assertEquals(binding.action, 'tmux_goto_tab', key)
+        actual.actions[binding.action].run({ session_id = session }, binding.args)
+    end
+    return press, focused
+end
+
+function TestBindings:testNumberedTabsFollowCurrentSessionAndWindowOrder()
+    local sessions = {
+        top = { { window_id = 'a' }, { window_id = 'b' } },
+        current = { { window_id = 'c' }, { window_id = 'd' } },
+    }
+    local press, focused = tabShortcuts(sessions)
+    press('prefix/1', 'current')
+    sessions.current[1], sessions.current[2] = sessions.current[2], sessions.current[1]
+    press('terminal_prefix/1', 'current')
+    press('prefix/0', 'top')
+    lu.assertEquals(focused, {
+        { session_id = 'current', window_id = 'd' },
+        { session_id = 'current', window_id = 'c' },
+        { session_id = 'top', window_id = 'a' },
+    })
+end
+
+function TestBindings:testExtendedTabNumbersAndMissingTabs()
+    local windows = {}
+    for index = 1, 20 do windows[index] = { window_id = 'w' .. index } end
+    local press, focused = tabShortcuts({ full = windows, short = { windows[1] } })
+    press('prefix/=>0', 'full')
+    press('terminal_prefix/=>9', 'full')
+    press('prefix/1', 'short')
+    press('terminal_prefix/=>0', 'short')
+    press('prefix/0', 'empty')
+    lu.assertEquals(focused, {
+        { session_id = 'full', window_id = 'w11' },
+        { session_id = 'full', window_id = 'w20' },
+    })
 end
 
 function TestBindings:testNoGlobalPaneNavigation()

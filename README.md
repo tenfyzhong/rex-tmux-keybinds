@@ -52,7 +52,7 @@ Shift. Escape cancels the one-shot prefix. Rex's native Cmd shortcuts remain.
 | --- | --- |
 | `P c`, `P n/p`, `P Ctrl+l/h` | New, next, previous tab |
 | `P ,`, `P &`, `P w` | Rename tab, close tab, toggle sidebar |
-| `P 0`–`P 9`, `P = 0`–`P = 9` | Go to tabs 0–9 and 10–19 (API positions 1–20) |
+| `P 0`–`P 9`, `P = 0`–`P = 9` | Go to tabs 0–9 and 10–19 in the current session |
 | `P Alt+h/l` | Move tab backward/forward |
 | `P N`, `P s`, `P $`, `P (` / `P )` | New, switch, rename, previous/next session |
 | `P \` / `P %`, `P -` / `P "` | Split right, split down |
@@ -67,6 +67,10 @@ Shift. Escape cancels the one-shot prefix. Rex's native Cmd shortcuts remain.
 | `P [` | Enter Rex Copy Mode |
 | `P r`, `P /`, `P :`, `P ?` | Reload, find, palette, shortcut editor |
 | `P PageUp/PageDown` | Previous/next shell prompt (requires shell integration) |
+
+Each session counts tabs from 0, even when the vertical tab bar shows several
+sessions. For example, `P 1` selects the second tab in the current session.
+If that session has only one tab, focus stays where it is.
 
 Resize mode uses `h/j/k/l` or arrows for 2%, uppercase `H/J/K/L` for 10%,
 `=` to balance, and Enter/Escape/`q` to exit. Units are percentages, not cells.
@@ -94,7 +98,8 @@ Requires LuaRocks and LuaJIT (or `make test LUA=lua5.1`). LuaUnit 3.5-1 is a
 local test dependency, not a runtime dependency. On Homebrew, use
 `make test-deps LUAROCKS_FLAGS=--lua-dir=/opt/homebrew/opt/luajit` if needed.
 Tests compare the full default mode/binding map with the original migration
-fixture and check custom-prefix propagation, invalid options and import safety.
+fixture and check session-local tab selection, custom-prefix propagation,
+invalid options and import safety.
 The fixture is frozen historical input; do not update it to match implementation
 changes. Run `rex config check` and reload for native integration verification.
 
