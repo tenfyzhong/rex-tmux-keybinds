@@ -55,8 +55,16 @@ function TestBindings:testOriginalParity()
     lu.assertEquals(actual.bindings, expected.bindings)
 end
 
-local function tabShortcuts(sessions)
-    local actual = capture(function() require('rex-tmux-keybinds').setup() end)
+local function tabShortcuts(sessions, order)
+    local actual = capture(function()
+        require('rex-tmux-keybinds').setup({ tab_scope = order and 'global' or nil })
+    end)
+    rex.call = function(method)
+        lu.assertEquals(method, 'session.list')
+        local list = {}
+        for _, id in ipairs(assert(order)) do list[#list + 1] = { session_id = id } end
+        return { sessions = list }
+    end
     local focused = {}
     rex.session = {
         view = function(target)
@@ -111,6 +119,44 @@ function TestBindings:testExtendedTabNumbersAndMissingTabs()
     })
 end
 
+function TestBindings:testGlobalNumbersFollowVerticalTabOrder()
+    -- The native client.tab.goto skips collapsed sessions, but they still have numbers.
+    local order = { 'top', 'empty', 'current' }
+    local sessions = {
+        top = { { window_id = 'a' }, { window_id = 'b' } },
+        current = { { window_id = 'c' }, { window_id = 'd' } },
+    }
+    local press, focused = tabShortcuts(sessions, order)
+    press('prefix/0', 'current')
+    press('terminal_prefix/3', 'top')
+    table.remove(sessions.top, 1)
+    press('prefix/1', 'top')
+    order[1], order[3] = order[3], order[1]
+    press('prefix/2', 'current')
+    press('prefix/3', 'current')
+    lu.assertEquals(focused, {
+        { session_id = 'top', window_id = 'a' },
+        { session_id = 'current', window_id = 'd' },
+        { session_id = 'current', window_id = 'c' },
+        { session_id = 'top', window_id = 'b' },
+    })
+end
+
+function TestBindings:testGlobalExtendedNumbers()
+    local sessions = { a = {}, b = {} }
+    for i = 1, 10 do
+        sessions.a[i] = { window_id = 'a' .. i }
+        sessions.b[i] = { window_id = 'b' .. i }
+    end
+    local press, focused = tabShortcuts(sessions, { 'a', 'b' })
+    press('prefix/=>0', 'a')
+    press('terminal_prefix/=>9', 'a')
+    lu.assertEquals(focused, {
+        { session_id = 'b', window_id = 'b1' },
+        { session_id = 'b', window_id = 'b10' },
+    })
+end
+
 function TestBindings:testNoGlobalPaneNavigation()
     local actual = capture(function() require('rex-tmux-keybinds').setup() end)
     for _, key in ipairs({ 'ctrl+h', 'ctrl+j', 'ctrl+k', 'ctrl+l' }) do
@@ -140,7 +186,8 @@ function TestBindings:testCustomPrefix()
 end
 
 function TestBindings:testInvalidOptionsFailBeforeRegistration()
-    for _, options in ipairs({ false, 'ctrl+b', { prefix = false }, { prefix = '' }, { prefix = ' ' }, { prefix = 42 } }) do
+    for _, options in ipairs({ false, 'ctrl+b', { prefix = false }, { prefix = '' }, { prefix = ' ' },
+        { prefix = 42 }, { tab_scope = 'unknown' } }) do
         local actual = capture(function()
             lu.assertErrorMsgContains('rex-tmux-keybinds:', function()
                 require('rex-tmux-keybinds').setup(options)
