@@ -14,6 +14,7 @@ return {
     init = function()
         require("rex-tmux-keybinds").setup({
             prefix = "ctrl+s",
+            tab_scope = "session", -- "global" for the vertical tab bar
         })
     end,
 }
@@ -52,7 +53,7 @@ Shift. Escape cancels the one-shot prefix. Rex's native Cmd shortcuts remain.
 | --- | --- |
 | `P c`, `P n/p`, `P Ctrl+l/h` | New, next, previous tab |
 | `P ,`, `P &`, `P w` | Rename tab, close tab, toggle sidebar |
-| `P 0`–`P 9`, `P = 0`–`P = 9` | Go to tabs 0–9 and 10–19 in the current session |
+| `P 0`–`P 9`, `P = 0`–`P = 9` | Go to tabs 0–9 and 10–19 in the configured scope |
 | `P Alt+h/l` | Move tab backward/forward |
 | `P N`, `P s`, `P $`, `P (` / `P )` | New, switch, rename, previous/next session |
 | `P \` / `P %`, `P -` / `P "` | Split right, split down |
@@ -68,9 +69,17 @@ Shift. Escape cancels the one-shot prefix. Rex's native Cmd shortcuts remain.
 | `P r`, `P /`, `P :`, `P ?` | Reload, find, palette, shortcut editor |
 | `P PageUp/PageDown` | Previous/next shell prompt (requires shell integration) |
 
-Each session counts tabs from 0, even when the vertical tab bar shows several
-sessions. For example, `P 1` selects the second tab in the current session.
-If that session has only one tab, focus stays where it is.
+By default (`tab_scope = "session"`), `P 1` selects the second tab in the
+current session. Set `tab_scope = "global"` for continuous numbering across
+sessions in the vertical tab bar. For example, if the first session has two
+tabs, `P 2` selects the first tab in the second session. Collapsed sessions
+still count. A missing number leaves focus unchanged in either mode.
+
+Use the same setting in [rex-tabnum](https://github.com/tenfyzhong/rex-tabnum)
+to display these numbers. To share one switch, put `return "global"` in
+`~/.config/rex/tab_scope.lua` and set `tab_scope = require("tab_scope")` in
+both plugins. The setting applies to both prefix modes and persists across
+layout changes. Next and previous tab shortcuts keep Rex's native behavior.
 
 Resize mode uses `h/j/k/l` or arrows for 2%, uppercase `H/J/K/L` for 10%,
 `=` to balance, and Enter/Escape/`q` to exit. Units are percentages, not cells.
@@ -98,7 +107,7 @@ Requires LuaRocks and LuaJIT (or `make test LUA=lua5.1`). LuaUnit 3.5-1 is a
 local test dependency, not a runtime dependency. On Homebrew, use
 `make test-deps LUAROCKS_FLAGS=--lua-dir=/opt/homebrew/opt/luajit` if needed.
 Tests compare the full default mode/binding map with the original migration
-fixture and check session-local tab selection, custom-prefix propagation,
+fixture and check session-local and global tab selection, custom-prefix propagation,
 invalid options and import safety.
 The fixture is frozen historical input; do not update it to match implementation
 changes. Run `rex config check` and reload for native integration verification.

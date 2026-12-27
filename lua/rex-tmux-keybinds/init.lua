@@ -1,17 +1,29 @@
 local M = {}
 
-local function goto_tab(ctx, args)
+local function goto_tab(ctx, index, global)
     if not ctx.session_id then return end
-    local view, err = rex.session.view({ session_id = ctx.session_id })
-    if err then error(err, 0) end
-    local window = view.windows and view.windows[args.index]
-    if not window then return end
-
-    -- The client owns the visible tab independently of server-side focus.
-    rex.client.queue("session.select", {
-        session_id = ctx.session_id,
-        window_id = window.window_id,
-    })
+    local sessions = { ctx }
+    if global then
+        -- Native client.tab.goto skips collapsed sessions. Their labels still count.
+        local result, err = rex.call("session.list")
+        if err then error(err, 0) end
+        sessions = result.sessions
+    end
+    for _, session in ipairs(sessions) do
+        local view, err = rex.session.view({ session_id = session.session_id })
+        if err then error(err, 0) end
+        local windows = view.windows or {}
+        local window = windows[index]
+        if window then
+            -- The client owns the visible tab independently of server-side focus.
+            rex.client.queue("session.select", {
+                session_id = session.session_id,
+                window_id = window.window_id,
+            })
+            return
+        end
+        index = index - #windows
+    end
 end
 
 -- Call once per configuration load, from the rexpack spec's init callback.
@@ -20,6 +32,9 @@ function M.setup(options)
         options = {}
     end
     assert(type(options) == "table", "rex-tmux-keybinds: options must be a table")
+    local scope = options.tab_scope
+    assert(scope == nil or scope == "session" or scope == "global",
+        "rex-tmux-keybinds: tab_scope must be 'session' or 'global'")
     local prefix = options.prefix
     if prefix == nil then
         prefix = "ctrl+s"
@@ -43,12 +58,11 @@ function M.setup(options)
     rex.bind("prefix/,", "client.tab.rename")
     rex.bind("prefix/shift+7", "client.tab.close") -- &
     rex.bind("prefix/w", "client.sidebar.toggle")
-    -- Vertical tabs can span sessions, so resolve the position in the active session.
     rex.action({
         name = "tmux_goto_tab",
-        title = "Go to Tab in Current Session",
+        title = scope == "global" and "Go to Tab Across Sessions" or "Go to Tab in Current Session",
         args = { index = "integer" },
-        run = goto_tab,
+        run = function(ctx, args) goto_tab(ctx, args.index, scope == "global") end,
     })
     for digit = 0, 9 do
         rex.bind("prefix/" .. digit, "tmux_goto_tab", { index = digit + 1 })
